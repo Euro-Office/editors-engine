@@ -2485,9 +2485,18 @@ window["eoStartEngine"] = function () {
 			Elements: paragraphs,
 			CheckType: AscCommon.changestype_Paragraph_TextProperties
 		}];
-		if (paragraphs.some(function (paragraph) { return paragraph.GetHdrFtr(); }))
+		if (paragraphs.some(inHdrFtr))
 			locks.push({ Type: AscCommon.changestype_2_HdrFtr });
 		return logicDocument.IsSelectionLocked(defaultChanges ? AscCommon.changestype_Document_SectPr : AscCommon.changestype_None, locks);
+	}
+	// Documents: whether a paragraph is in a header or footer. SmartArt's text (txBody) doesn't
+	// know: its shape does
+	function inHdrFtr(paragraph) {
+		if (paragraph.GetHdrFtr())
+			return true;
+		var content = paragraph.Parent;
+		var shape = content && content.Is_DrawingShape && content.Is_DrawingShape(true);
+		return !!(shape && shape.IsHdrFtr && shape.IsHdrFtr(false));
 	}
 	// Documents: all paragraphs, those in grouped shapes and SmartArt too (GetAllParagraphs
 	// doesn't go into groups). Shapes' own GetAllParagraphs reads SmartArt's text (txBody), which
