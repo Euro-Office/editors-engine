@@ -94,6 +94,46 @@ t.run("document language: what changes", function () {
 		paragraphs[0].Lock.Set_Type(types.kLockTypeNone, false);
 	}
 });
+t.run("document language: text that inherits it", function () {
+	var logicDocument = editor.WordControl.m_oLogicDocument;
+	var types = AscCommon.c_oAscLockTypes;
+	// Text without a language of its own takes the default (or its style's)
+	logicDocument.SetDefaultLanguage(1031);
+	var paragraphs = logicDocument.GetAllParagraphs({ All: true });
+	function count(check) {
+		var found = 0;
+		paragraphs.forEach(function (paragraph) {
+			paragraph.CheckRunContent(function (run) {
+				if (check(run))
+					found++;
+			});
+		});
+		return found;
+	}
+	function inheriting(run) { return undefined === run.Pr.Lang.Val; }
+	paragraphs.forEach(function (paragraph) {
+		paragraph.CheckRunContent(function (run) {
+			run.Set_Lang_Val(undefined);
+			run.Recalc_CompiledPr(true);
+			if (run.Get_CompiledPr(false).Lang.Val !== 1031)
+				run.Set_Lang_Val(1031);
+		});
+	});
+	var before = count(inheriting);
+	t.ok("text inherits it", before > 0);
+	var steps = logicDocument.History.Points.length;
+	paragraphs[0].Lock.Set_Type(types.kLockTypeOther, false);
+	editor.asc_SetTrackRevisions(true);
+	try {
+		t.eq("nothing to do", eoEngine.setDocumentLanguage(1031), true);
+		t.eq("no undo step", logicDocument.History.Points.length, steps);
+		t.eq("still inherits it", count(inheriting), before);
+		t.eq("no tracked change", count(function (run) { return run.HavePrChange(); }), 0);
+	} finally {
+		editor.asc_SetTrackRevisions(false);
+		paragraphs[0].Lock.Set_Type(types.kLockTypeNone, false);
+	}
+});
 t.run("document language: an exception ends the action", function () {
 	var logicDocument = editor.WordControl.m_oLogicDocument;
 	var setLang = AscWord.CRun.prototype.Set_Lang_Val;

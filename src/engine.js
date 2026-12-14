@@ -2437,17 +2437,22 @@ window["eoStartEngine"] = function () {
 		if (lcid <= 0)
 			return false;
 		var tracking = !isPresentation && logicDocument.IsTrackRevisions();
-		function otherLanguage(run) { return run.Pr.Lang.Val !== lcid; }
+		// Decided before the default changes: a run without a language of its own inherits it
+		function otherLanguage(run) {
+			var lang = run.Pr.Lang.Val;
+			return (undefined !== lang ? lang : run.Get_CompiledPr(false).Lang.Val) !== lcid;
+		}
 		function setLanguage(run) {
 			// As sdkjs' own formatting of text in the document (ApplyTextPr)
-			if (tracking && otherLanguage(run) && !run.HavePrChange() && run.Paragraph && run.Paragraph.bFromDocument)
+			if (tracking && !run.HavePrChange() && run.Paragraph && run.Paragraph.bFromDocument)
 				run.AddPrChange();
 			run.Set_Lang_Val(lcid);
 		}
 		var sameDefault = logicDocument.GetDefaultLanguage() === lcid;
-		// Presentations: drawings; documents: paragraphs
-		var changing = isPresentation ? presentationTextDrawings(otherLanguage)
-			: documentParagraphs().filter(function (paragraph) { return paragraph.CheckRunContent(otherLanguage); });
+		// The runs that change, and what holds them: presentations drawings, documents paragraphs
+		var runs = [];
+		var changing = isPresentation ? presentationTextDrawings(otherLanguage, runs)
+			: documentParagraphs().filter(function (paragraph) { return otherRuns(paragraph, otherLanguage, runs); });
 		if (sameDefault && !changing.length)
 			return true;
 		if (isPresentation ? presentationLanguageLocked(changing) : documentLanguageLocked(changing))
@@ -2457,11 +2462,10 @@ window["eoStartEngine"] = function () {
 			if (isPresentation) {
 				if (!sameDefault)
 					logicDocument.SetLanguage(lcid);
-				changing.forEach(function (item) { drawingRuns(item.drawing, setLanguage); });
 			} else {
 				logicDocument.SetDefaultLanguage(lcid);
-				changing.forEach(function (paragraph) { paragraph.CheckRunContent(setLanguage); });
 			}
+			runs.forEach(setLanguage);
 			logicDocument.Recalculate();
 			logicDocument.RestartSpellCheck();
 		} finally {
@@ -2504,9 +2508,21 @@ window["eoStartEngine"] = function () {
 		else if (drawing.checkRunContent)
 			drawing.checkRunContent(callback);
 	}
+	// Adds the runs of [item] (a paragraph or a drawing) [check] accepts to [runs]: whether any
+	function otherRuns(item, check, runs) {
+		var count = runs.length;
+		// CheckRunContent stops at a run its callback returns true for
+		var add = function (run) { if (check(run)) runs.push(run); };
+		if (item instanceof AscWord.Paragraph)
+			item.CheckRunContent(add);
+		else
+			drawingRuns(item, add);
+		return runs.length > count;
+	}
 	// Presentations: the drawings on the slides and their notes with a run [check] accepts, by
-	// their main group (as sdkjs locks them), with the slide's or notes' lock id
-	function presentationTextDrawings(check) {
+	// their main group (as sdkjs locks them), with the slide's or notes' lock id; their runs [check]
+	// accepts go to [runs]
+	function presentationTextDrawings(check, runs) {
 		var drawings = [];
 		for (var i = 0; i < logicDocument.GetSlidesCount(); i++) {
 			var slide = logicDocument.GetSlide(i);
@@ -2514,10 +2530,7 @@ window["eoStartEngine"] = function () {
 				if (!page[0])
 					return;
 				page[0].cSld.spTree.forEach(function (drawing) {
-					// True stops at the run; shapes don't return that (checkRunContent)
-					var found = false;
-					drawingRuns(drawing, function (run) { return found = found || check(run); });
-					if (found)
+					if (otherRuns(drawing, check, runs))
 						drawings.push({ drawing: drawing, slide: slide, pageId: page[1] });
 				});
 			});
