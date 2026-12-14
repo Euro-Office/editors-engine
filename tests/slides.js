@@ -270,6 +270,45 @@ t.run("document language: what changes", function () {
 		shapes[0].Lock.Set_Type(types.kLockTypeNone, false);
 	}
 });
+t.run("document language: text that inherits it", function () {
+	var presentation = editor.WordControl.m_oLogicDocument;
+	var types = AscCommon.c_oAscLockTypes;
+	t.eq("applied", eoEngine.setDocumentLanguage(1031), true);
+	// Text without a language of its own takes the default
+	var runs = [];
+	function collect(shape) {
+		if (shape.spTree)
+			return shape.spTree.forEach(collect);
+		var add = function (run) { runs.push(run); };
+		if (shape.graphicObject && shape.graphicObject.CheckRunContent)
+			shape.graphicObject.CheckRunContent(add);
+		else if (shape.checkRunContent)
+			shape.checkRunContent(add);
+	}
+	for (var i = 0; i < presentation.GetSlidesCount(); i++) {
+		var slide = presentation.GetSlide(i);
+		slide.cSld.spTree.concat(slide.notes ? slide.notes.cSld.spTree : []).forEach(collect);
+	}
+	runs.forEach(function (run) {
+		run.Set_Lang_Val(undefined);
+		run.Recalc_CompiledPr(true);
+		if (run.Get_CompiledPr(false).Lang.Val !== 1031)
+			run.Set_Lang_Val(1031);
+	});
+	function inheriting() { return runs.filter(function (run) { return undefined === run.Pr.Lang.Val; }).length; }
+	var before = inheriting();
+	t.ok("text inherits it", before > 0);
+	var shape = presentation.GetSlide(0).cSld.spTree.find(function (item) { return item.getDocContent && item.getDocContent(); });
+	var steps = presentation.History.Points.length;
+	shape.Lock.Set_Type(types.kLockTypeOther, false);
+	try {
+		t.eq("nothing to do", eoEngine.setDocumentLanguage(1031), true);
+		t.eq("no undo step", presentation.History.Points.length, steps);
+		t.eq("still inherits it", inheriting(), before);
+	} finally {
+		shape.Lock.Set_Type(types.kLockTypeNone, false);
+	}
+});
 t.run("document language: the default text style's lock only when it changes", function () {
 	var presentation = editor.WordControl.m_oLogicDocument;
 	var types = AscCommon.c_oAscLockTypes;
