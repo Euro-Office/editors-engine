@@ -270,6 +270,28 @@ t.run("document language: what changes", function () {
 		shapes[0].Lock.Set_Type(types.kLockTypeNone, false);
 	}
 });
+t.run("document language: the default text style's lock only when it changes", function () {
+	var presentation = editor.WordControl.m_oLogicDocument;
+	var types = AscCommon.c_oAscLockTypes;
+	var lcid = eoEngine.getDocumentLanguage();
+	var content = presentation.GetSlide(0).cSld.spTree.find(function (item) { return item.getDocContent && item.getDocContent(); }).getDocContent();
+	content.CheckRunContent(function (run) { run.Set_Lang_Val(1049); });
+	// Another participant changes the default text style (co-editing)
+	var style = presentation.defaultTextStyleLock;
+	style.Lock.Set_Type(types.kLockTypeOther, false);
+	try {
+		t.eq("another default refused", eoEngine.setDocumentLanguage(lcid === 1036 ? 1031 : 1036), false);
+		t.eq("only the text changes", eoEngine.setDocumentLanguage(lcid), true);
+		var other = 0;
+		content.CheckRunContent(function (run) {
+			if (run.Get_CompiledPr(false).Lang.Val !== lcid)
+				other++;
+		});
+		t.eq("the text changed", other, 0);
+	} finally {
+		style.Lock.Set_Type(types.kLockTypeNone, false);
+	}
+});
 t.run("document language: an exception ends the action", function () {
 	var presentation = editor.WordControl.m_oLogicDocument;
 	var setLang = AscWord.CRun.prototype.Set_Lang_Val;

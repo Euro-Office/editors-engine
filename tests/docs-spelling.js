@@ -152,6 +152,22 @@ t.run("document language: headers and footers", function () {
 	t.eq("applied", eoEngine.setDocumentLanguage(lcid), true);
 	t.eq("the header changed", otherLanguage(header, lcid), 0);
 });
+t.run("document language: the default's lock only when it changes", function () {
+	var logicDocument = editor.WordControl.m_oLogicDocument;
+	var types = AscCommon.c_oAscLockTypes;
+	var lcid = eoEngine.getDocumentLanguage();
+	var paragraph = logicDocument.GetAllParagraphs({ All: true })[0];
+	paragraph.CheckRunContent(function (run) { run.Set_Lang_Val(1049); });
+	// Another participant changes the document's settings (co-editing)
+	logicDocument.Lock.Set_Type(types.kLockTypeOther, false);
+	try {
+		t.eq("another default refused", eoEngine.setDocumentLanguage(lcid === 1036 ? 1031 : 1036), false);
+		t.eq("only the text changes", eoEngine.setDocumentLanguage(lcid), true);
+		t.eq("the text changed", otherLanguage([paragraph], lcid), 0);
+	} finally {
+		logicDocument.Lock.Set_Type(types.kLockTypeNone, false);
+	}
+});
 t.run("document language: an exception ends the action", function () {
 	var logicDocument = editor.WordControl.m_oLogicDocument;
 	var setLang = AscWord.CRun.prototype.Set_Lang_Val;

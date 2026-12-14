@@ -2455,7 +2455,7 @@ window["eoStartEngine"] = function () {
 			: documentParagraphs().filter(function (paragraph) { return otherRuns(paragraph, otherLanguage, runs); });
 		if (sameDefault && !changing.length)
 			return true;
-		if (isPresentation ? presentationLanguageLocked(changing) : documentLanguageLocked(changing))
+		if (isPresentation ? presentationLanguageLocked(changing, !sameDefault) : documentLanguageLocked(changing, !sameDefault))
 			return false;
 		logicDocument.StartAction(AscDFH.historydescription_Document_SetDefaultLanguage);
 		try {
@@ -2476,8 +2476,9 @@ window["eoStartEngine"] = function () {
 	};
 	// Documents: one check of the default's and the paragraphs' locks: a second one would fail
 	// while the server answers the first (sdkjs sets the global lock meanwhile). Headers and
-	// footers have one lock for all of them, as sdkjs takes for any change in one
-	function documentLanguageLocked(paragraphs) {
+	// footers have one lock for all of them, as sdkjs takes for any change in one. The default's
+	// lock only if [defaultChanges]
+	function documentLanguageLocked(paragraphs, defaultChanges) {
 		var locks = [{
 			Type: AscCommon.changestype_2_ElementsArray_and_Type,
 			Elements: paragraphs,
@@ -2485,7 +2486,7 @@ window["eoStartEngine"] = function () {
 		}];
 		if (paragraphs.some(function (paragraph) { return paragraph.GetHdrFtr(); }))
 			locks.push({ Type: AscCommon.changestype_2_HdrFtr });
-		return logicDocument.IsSelectionLocked(AscCommon.changestype_Document_SectPr, locks);
+		return logicDocument.IsSelectionLocked(defaultChanges ? AscCommon.changestype_Document_SectPr : AscCommon.changestype_None, locks);
 	}
 	// Documents: all paragraphs, those in grouped shapes and SmartArt too (GetAllParagraphs
 	// doesn't go into groups)
@@ -2541,9 +2542,9 @@ window["eoStartEngine"] = function () {
 		}
 		return drawings;
 	}
-	// Presentations: one check of the default text style's lock and the drawings' (as sdkjs'
-	// Document_Is_SelectionLocked checks one kind of lock per call)
-	function presentationLanguageLocked(drawings) {
+	// Presentations: one check of the default text style's lock (if [defaultChanges]) and the
+	// drawings' (as sdkjs' Document_Is_SelectionLocked checks one kind of lock per call)
+	function presentationLanguageLocked(drawings, defaultChanges) {
 		var collaborative = AscCommon.CollaborativeEditing;
 		var types = AscCommon.c_oAscLockTypes;
 		if (!logicDocument.CanEdit() || collaborative.Get_GlobalLock())
@@ -2557,7 +2558,8 @@ window["eoStartEngine"] = function () {
 		// c_oAscLockTypeElemPresentation (not exported): 1 an object, 2 a slide's part
 		collaborative.OnStart_CheckLock();
 		var style = logicDocument.defaultTextStyleLock;
-		style.Lock.Check({ "type": 2, "val": style.Get_Id(), "guid": style.Get_Id() });
+		if (defaultChanges)
+			style.Lock.Check({ "type": 2, "val": style.Get_Id(), "guid": style.Get_Id() });
 		drawings.forEach(function (item) {
 			var id = item.drawing.Get_Id();
 			item.drawing.Lock.Check({ "type": 1, "slideId": item.pageId, "objId": id, "guid": id });
