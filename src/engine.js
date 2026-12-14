@@ -2475,13 +2475,17 @@ window["eoStartEngine"] = function () {
 		return true;
 	};
 	// Documents: one check of the default's and the paragraphs' locks: a second one would fail
-	// while the server answers the first (sdkjs sets the global lock meanwhile)
+	// while the server answers the first (sdkjs sets the global lock meanwhile). Headers and
+	// footers have one lock for all of them, as sdkjs takes for any change in one
 	function documentLanguageLocked(paragraphs) {
-		return logicDocument.IsSelectionLocked(AscCommon.changestype_Document_SectPr, {
+		var locks = [{
 			Type: AscCommon.changestype_2_ElementsArray_and_Type,
 			Elements: paragraphs,
 			CheckType: AscCommon.changestype_Paragraph_TextProperties
-		});
+		}];
+		if (paragraphs.some(function (paragraph) { return paragraph.GetHdrFtr(); }))
+			locks.push({ Type: AscCommon.changestype_2_HdrFtr });
+		return logicDocument.IsSelectionLocked(AscCommon.changestype_Document_SectPr, locks);
 	}
 	// Documents: all paragraphs, those in grouped shapes and SmartArt too (GetAllParagraphs
 	// doesn't go into groups)

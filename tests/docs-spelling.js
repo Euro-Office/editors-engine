@@ -134,6 +134,24 @@ t.run("document language: text that inherits it", function () {
 		paragraphs[0].Lock.Set_Type(types.kLockTypeNone, false);
 	}
 });
+t.run("document language: headers and footers", function () {
+	// Another participant edits a header or footer (co-editing): sdkjs locks all of them then
+	var logicDocument = editor.WordControl.m_oLogicDocument;
+	var types = AscCommon.c_oAscLockTypes;
+	var lcid = eoEngine.getDocumentLanguage();
+	var header = logicDocument.GetAllParagraphs({ All: true }).filter(function (paragraph) { return paragraph.GetHdrFtr(); });
+	t.ok("a header", header.length > 0);
+	header.forEach(function (paragraph) { paragraph.CheckRunContent(function (run) { run.Set_Lang_Val(1049); }); });
+	logicDocument.HdrFtr.Lock.Set_Type(types.kLockTypeOther, false);
+	try {
+		t.eq("refused", eoEngine.setDocumentLanguage(lcid), false);
+		t.eq("the header unchanged", otherLanguage(header, 1049), 0);
+	} finally {
+		logicDocument.HdrFtr.Lock.Set_Type(types.kLockTypeNone, false);
+	}
+	t.eq("applied", eoEngine.setDocumentLanguage(lcid), true);
+	t.eq("the header changed", otherLanguage(header, lcid), 0);
+});
 t.run("document language: an exception ends the action", function () {
 	var logicDocument = editor.WordControl.m_oLogicDocument;
 	var setLang = AscWord.CRun.prototype.Set_Lang_Val;
