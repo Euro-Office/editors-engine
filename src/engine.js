@@ -2430,7 +2430,8 @@ window["eoStartEngine"] = function () {
 	// their notes), which keeps its own otherwise, as Word sets one on most text. With track
 	// changes on, documents track it as a change of formatting. Only what changes is locked and
 	// touched: nothing if all of it has the language already. False if lcid is none or others
-	// edit parts of it (co-editing): nothing changed then
+	// edit parts of it (co-editing): nothing changed then. True in strict co-editing means applied
+	// while the server is asked for the locks: if it refuses them, sdkjs undoes the change
 	engine["getDocumentLanguage"] = function () { return logicDocument.GetDefaultLanguage() || 0; };
 	engine["setDocumentLanguage"] = function (lcid) {
 		lcid = lcid | 0;
@@ -2489,17 +2490,20 @@ window["eoStartEngine"] = function () {
 		return logicDocument.IsSelectionLocked(defaultChanges ? AscCommon.changestype_Document_SectPr : AscCommon.changestype_None, locks);
 	}
 	// Documents: all paragraphs, those in grouped shapes and SmartArt too (GetAllParagraphs
-	// doesn't go into groups)
+	// doesn't go into groups). Shapes' own GetAllParagraphs reads SmartArt's text (txBody), which
+	// getAllDocContents leaves out
 	function documentParagraphs() {
 		var paragraphs = logicDocument.GetAllParagraphs({ All: true });
+		function groupParagraphs(drawing) {
+			if (drawing.spTree)
+				drawing.spTree.forEach(groupParagraphs);
+			else if (drawing.GetAllParagraphs)
+				drawing.GetAllParagraphs({ All: true }, paragraphs);
+		}
 		for (var i = 0; i < paragraphs.length; i++) {
 			paragraphs[i].GetAllDrawingObjects().forEach(function (drawing) {
-				var group = drawing.GraphicObj;
-				if (!group || !group.spTree)
-					return;
-				var contents = [];
-				group.getAllDocContents(contents);
-				contents.forEach(function (content) { content.GetAllParagraphs({ All: true }, paragraphs); });
+				if (drawing.GraphicObj && drawing.GraphicObj.spTree)
+					groupParagraphs(drawing.GraphicObj);
 			});
 		}
 		return paragraphs;
